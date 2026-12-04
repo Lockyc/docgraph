@@ -184,11 +184,43 @@ func gitDiff(root, spec string, excl ...string) (string, error) {
 
 // stillDefinedInCode reports whether sym appears (whole-word) anywhere in tracked
 // or untracked, non-ignored code — the file set the bare doc-drift diff covers,
-// scoped by nonCodePathspec. A fixed-string word match; a regex alternation
-// backtracks catastrophically on a large tree.
+// scoped by nonCodePathspec.
 func stillDefinedInCode(root, sym string, excl ...string) bool {
-	args := append(append([]string{"grep", "--untracked", "-qwF", "--", sym, "--"}, nonCodePathspec...), excl...)
-	return GitCmd(root, args...).Run() == nil
+	return stillDefinedInCodeSet(root, []string{sym}, excl...)[sym]
+}
+
+// stillDefinedInCodeSet answers stillDefinedInCode for every sym in one walk of
+// the tree: one `git grep` per symbol costs a full-tree read each, which on a
+// large repo turns a Stop hook into seconds per removed symbol. Fixed-string
+// word matches given as separate -e patterns, never a regex alternation, which
+// backtracks catastrophically on a large tree; -o reports which word matched.
+// A git failure counts every sym as live, so doc-drift stays quiet rather than
+// reporting a symbol gone on a grep that never ran.
+func stillDefinedInCodeSet(root string, syms []string, excl ...string) map[string]bool {
+	live := make(map[string]bool, len(syms))
+	if len(syms) == 0 {
+		return live
+	}
+	args := []string{"grep", "--untracked", "-ohwF"}
+	for _, s := range syms {
+		args = append(args, "-e", s)
+	}
+	args = append(append(append(args, "--"), nonCodePathspec...), excl...)
+	out, err := GitCmd(root, args...).Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 1 {
+			for _, s := range syms {
+				live[s] = true
+			}
+		}
+		return live
+	}
+	for _, w := range strings.Split(string(out), "\n") {
+		if w != "" {
+			live[w] = true
+		}
+	}
+	return live
 }
 
 // gitGrepHits runs `git grep -n -F -w` with the given pathspec args and parses
@@ -369,9 +401,16 @@ func (d CodeDiff) Findings() ([]DocDriftFinding, error) {
 	var out []DocDriftFinding
 
 	// (A) dangling references
-	n := 0
+	var removed []string
 	for _, sym := range removedNotReadded(d.patches...) {
-		if !looksLikeSymbol(sym) || stillDefinedInCode(root, sym, excl...) {
+		if looksLikeSymbol(sym) {
+			removed = append(removed, sym)
+		}
+	}
+	live := stillDefinedInCodeSet(root, removed, excl...)
+	n := 0
+	for _, sym := range removed {
+		if live[sym] {
 			continue
 		}
 		if n++; n > 40 {

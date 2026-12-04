@@ -496,7 +496,8 @@ docs/" with zero config.
   keeps only declarations whose line is in that range's added-line set,
   dedupes by file:line), `doc_drift.go` (`DocDrift` + helpers
   `looksLikeSymbol`, `removedNotReadded`, `changedConstants`, `gitDiff`,
-  `stillDefinedInCode`, `docGrepSymbol`, `docGrepValue`: diffs `gitDiff(root,
+  `stillDefinedInCodeSet` (one tree walk for every removed symbol),
+  `docGrepSymbol`, `docGrepValue`: diffs `gitDiff(root,
   spec)`, finds removed-and-not-readded definitions and changed numeric
   constants, then greps tracked docs for a lingering reference to either),
   `covers_drift.go` (`CoversDrift` + `CoversFinding{Doc, Paths}`: joins
