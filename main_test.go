@@ -1827,18 +1827,90 @@ func TestDocDriftCoversEditMatchesWholePath(t *testing.T) {
 	}
 }
 
-// Edits made by this session's subagents count as this session's.
-func TestDocDriftCoversCountsSubagentEdits(t *testing.T) {
-	r := newSessionRepo(t)
+// subagent creates subagent id's transcript where the harness keeps it, beside
+// the session's, and returns its path.
+func (r *sessionRepo) subagent(id string) string {
 	sub := filepath.Join(strings.TrimSuffix(r.transcript, ".jsonl"), "subagents")
 	os.MkdirAll(sub, 0o755)
+	p := filepath.Join(sub, "agent-"+id+".jsonl")
+	start := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	os.WriteFile(p, []byte(`{"timestamp":"`+start+`"}`+"\n"), 0o644)
+	return p
+}
+
+// asAgent runs fn with the transcript helpers writing to transcript.
+func (r *sessionRepo) asAgent(transcript string, fn func()) {
 	parent := r.transcript
-	r.transcript = filepath.Join(sub, "agent-1.jsonl")
-	os.WriteFile(r.transcript, nil, 0o644)
-	r.change("src/sub.go", "a subagent's commit")
-	r.transcript = parent
-	if code, msg := r.stop("s1"); code != 2 || !strings.Contains(msg, "src/sub.go") {
-		t.Fatalf("subagent edit -> want 2 naming src/sub.go, got %d:\n%s", code, msg)
+	r.transcript = transcript
+	defer func() { r.transcript = parent }()
+	fn()
+}
+
+// subagentStop runs a bare doc-drift as the SubagentStop hook would for
+// subagent id of session.
+func (r *sessionRepo) subagentStop(session, id, transcript string) (int, string) {
+	var errb bytes.Buffer
+	payload := fmt.Sprintf(`{"session_id":%q,"transcript_path":%q,"agent_id":%q,"agent_transcript_path":%q}`, session, r.transcript, id, transcript)
+	code := runDocDrift([]string{r.dir}, strings.NewReader(payload), io.Discard, &errb)
+	return code, errb.String()
+}
+
+// A parent that stops while its background subagent is mid-edit is not told
+// about the subagent's file: the subagent owns it and is still working on it.
+func TestDocDriftCoversParentSkipsSubagentEdits(t *testing.T) {
+	r := newSessionRepo(t)
+	r.asAgent(r.subagent("a1"), func() {
+		r.named("src/sub.go")
+		r.write("src/sub.go", "package src\n// in progress\n")
+	})
+	if code, msg := r.stop("s1"); code != 0 {
+		t.Fatalf("subagent's uncommitted edit at the parent's Stop -> want 0, got %d:\n%s", code, msg)
+	}
+	r.asAgent(r.subagent("a2"), func() { r.change("src/sub2.go", "a subagent's commit") })
+	if code, msg := r.stop("s1"); code != 0 {
+		t.Fatalf("subagent's commit at the parent's Stop -> want 0, got %d:\n%s", code, msg)
+	}
+}
+
+// A subagent is checked on its own work when it stops, and only its own: not
+// the parent's edits, nor a sibling subagent's.
+func TestDocDriftCoversSubagentStopChecksItsOwnWork(t *testing.T) {
+	r := newSessionRepo(t)
+	r.named("src/parent.go")
+	r.write("src/parent.go", "package src\n// parent\n")
+	sib := r.subagent("b")
+	r.asAgent(sib, func() {
+		r.named("src/sibling.go")
+		r.write("src/sibling.go", "package src\n// sibling\n")
+	})
+	mine := r.subagent("a")
+	r.asAgent(mine, func() {
+		r.named("src/sub.go")
+		r.write("src/sub.go", "package src\n// mine\n")
+	})
+	code, msg := r.subagentStop("s1", "a", mine)
+	if code != 2 || !strings.Contains(msg, "src/sub.go") {
+		t.Fatalf("subagent's own edit at its Stop -> want 2 naming src/sub.go, got %d:\n%s", code, msg)
+	}
+	if strings.Contains(msg, "src/parent.go") || strings.Contains(msg, "src/sibling.go") {
+		t.Fatalf("only the subagent's own file is its to reconcile, got:\n%s", msg)
+	}
+	if code, msg := r.subagentStop("s1", "a", mine); code != 0 {
+		t.Fatalf("same pair again at the subagent's next Stop -> want 0, got %d:\n%s", code, msg)
+	}
+	if code, msg := r.stop("s1"); code != 2 || !strings.Contains(msg, "src/parent.go") || strings.Contains(msg, "src/sub.go") {
+		t.Fatalf("the parent keeps its own state and its own file -> want 2 naming only src/parent.go, got %d:\n%s", code, msg)
+	}
+}
+
+// A SubagentStop that names no subagent transcript cannot be attributed, so it
+// checks nothing rather than blame the subagent for everyone's changes.
+func TestDocDriftSubagentStopWithoutTranscriptIsSilent(t *testing.T) {
+	r := newSessionRepo(t)
+	r.named("src/parent.go")
+	r.write("src/parent.go", "package src\n// parent\n")
+	if code, msg := r.subagentStop("s1", "a", ""); code != 0 {
+		t.Fatalf("unattributable SubagentStop -> want 0, got %d:\n%s", code, msg)
 	}
 }
 

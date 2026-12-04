@@ -79,16 +79,17 @@ regenerate with `docgraph install-hook --force` to pick up new ones.
 
 ## `doc-drift` — the Stop-hook staleness gate
 
-Wire `doc-drift` into your agent harness's `Stop` hook (invoked directly, no
-wrapper) so it runs at the end of every turn, catching tracked docs that still
-describe code which just changed underneath them — before the agent hands control
-back.
+Wire `doc-drift` into your agent harness's `Stop` and `SubagentStop` hooks
+(invoked directly, no wrapper) so it runs whenever an agent ends a turn, catching
+tracked docs that still describe code which just changed underneath them — before
+that agent hands control back. Each agent is checked on its own edits only: a
+subagent's are its own, never its parent's.
 
 It scans a **working-tree-inclusive** range — base→worktree, covering committed
 *and* uncommitted changes.
 On a feature branch the range starts at the closest integration branch's
-merge-base (the whole branch so far). On a trunk branch it covers only this agent
-session's changes: commits since the agent's previous turn ended (its last Stop),
+merge-base (the whole branch so far). On a trunk branch it covers only this
+agent's changes: commits since the agent's previous turn ended (its last Stop),
 plus the working tree; without a session (a manual run), the working tree alone. It flags
 two mechanical staleness classes, and both **block** the turn from ending:
 
@@ -106,19 +107,19 @@ Bare invocation applies a **once-per-finding loop-guard**: a finding blocks the
 first time it appears, then stays silent at that `HEAD` and every later one. Any
 finding that wasn't in the previous nag blocks the turn, and that block lists all
 current findings. A finding that is fixed and later comes back counts as new. On
-a trunk the previous nag is this session's own, so other sessions' Stops in the
+a trunk the previous nag is this agent's own, so other agents' Stops in the
 same checkout never make it block again.
 
 A finding in either class **blocks** — prints to **stderr**, exits **2**.
 
-It also raises **covers drift**: code this session changed that a doc declares it
-`covers`, where the session didn't touch the doc. The change set is the paths
-this session edited or committed since its previous Stop (or since it started),
-plus the working tree — reading a file, merging a trunk in, or another session's
-commits never count. It reads the Stop payload on stdin; without one it
+It also raises **covers drift**: code this agent changed that a doc declares it
+`covers`, where the agent didn't touch the doc. The change set is the paths
+this agent edited or committed since its previous Stop (or since it started),
+plus the working tree — reading a file, merging a trunk in, or another agent's
+edits never count. It reads the Stop payload on stdin; without one it
 checks the working tree alone, and `--range` checks that spec. A doc touched
 anywhere in the set clears the finding. Each (doc, path) pair blocks once per
-session; the message points at the doc lines to check first, as `covers-drift`
+agent; the message points at the doc lines to check first, as `covers-drift`
 does, and asks the agent to fix only what is now false. `DOCGRAPH_COVERS_OFF=1` turns
 off covers drift.
 `DOC_DRIFT_OFF=1` disables the whole subcommand outright, for a repo whose docs

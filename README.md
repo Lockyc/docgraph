@@ -66,7 +66,7 @@ go install github.com/lockyc/docgraph/v3@latest
 ```
 
 Needs **Go** and **git** on PATH. For Claude Code, add `~/go/bin/docgraph doc-drift` (your Go
-bin dir, which the installer prints) to the `Stop` hooks in `~/.claude/settings.json`, and copy
+bin dir, which the installer prints) to the `Stop` and `SubagentStop` hooks in `~/.claude/settings.json`, and copy
 [`.claude/skills/docgraph/SKILL.md`](.claude/skills/docgraph/SKILL.md) to
 `~/.claude/skills/docgraph/SKILL.md` so agents reach for the read-only views.
 

@@ -886,6 +886,9 @@ func runDocDrift(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		path = positional[0]
 	}
 	payload := readStopPayload(stdin)
+	if payload.AgentID != "" && payload.AgentTranscriptPath == "" {
+		return 0 // a subagent whose edits can't be read: nothing here is attributable to it
+	}
 
 	root, err := audit.GitRoot(path)
 	if err != nil {
@@ -992,28 +995,28 @@ func clearDocDriftError(root string) {
 	}
 }
 
-// trunkSessionRevs selects the commits this session made since its previous
-// Stop — on its first Stop, since the transcript's first timestamp — for the
-// trunk's symbol scan. It reads the state sessionCoversDrift keeps and must run
-// before that function advances it. An empty selection (HEAD unmoved since the
-// last Stop) is returned as a range that selects nothing, leaving the working
-// tree alone.
+// trunkSessionRevs selects the commits the stopping agent made since its
+// previous Stop — on its first Stop, since its transcript's first timestamp — for
+// the trunk's symbol scan. It reads the state sessionCoversDrift keeps and must
+// run before that function advances it. An empty selection (HEAD unmoved since
+// the last Stop) is returned as a range that selects nothing, leaving the
+// working tree alone.
 //
-// Within that window only this session's commits count — one it made, or one
+// Within that window only this agent's commits count — one it made, or one
 // touching a file it edited (readSessionWork) — so another agent's commit on the
 // shared trunk never blocks this one. An unreadable transcript keeps the whole
 // window, the fallback sessionCoversDrift uses.
 func trunkSessionRevs(root, head string, p stopPayload) []string {
 	none := []string{head + ".." + head}
-	st, known := readCoversSession(root, p.SessionID)
+	st, known := readCoversSession(root, p.agent())
 	if !known {
-		st.since = transcriptStart(p.TranscriptPath)
+		st.since = transcriptStart(p.transcript())
 	}
 	rev := sessionRevs(root, head, st)
 	if rev == nil {
 		return none
 	}
-	work, ok := readSessionWork(p.TranscriptPath)
+	work, ok := readSessionWork(p.transcript())
 	if !ok {
 		return rev
 	}
@@ -1085,10 +1088,33 @@ func coversOf(root string, code, md []string, err error, stderr io.Writer) []aud
 	return audit.CoversOfChanges(docs, code, md)
 }
 
-// stopPayload is the part of the Stop hook's stdin JSON doc-drift reads.
+// stopPayload is the part of the Stop or SubagentStop hook's stdin JSON
+// doc-drift reads. At SubagentStop, session_id and transcript_path are still the
+// parent's; agent_id and agent_transcript_path name the subagent that stopped.
 type stopPayload struct {
-	SessionID      string `json:"session_id"`
-	TranscriptPath string `json:"transcript_path"`
+	SessionID           string `json:"session_id"`
+	TranscriptPath      string `json:"transcript_path"`
+	AgentID             string `json:"agent_id"`
+	AgentTranscriptPath string `json:"agent_transcript_path"`
+}
+
+// agent keys the state of the agent that stopped: the session, or one of its
+// subagents. Each agent is checked on its own edits at its own Stop, so a parent
+// waiting on a background subagent is never told about a file that subagent is
+// still working on. "" for a manual run.
+func (p stopPayload) agent() string {
+	if p.SessionID == "" || p.AgentID == "" {
+		return p.SessionID
+	}
+	return p.SessionID + "/" + p.AgentID
+}
+
+// transcript is the stopping agent's own transcript.
+func (p stopPayload) transcript() string {
+	if p.AgentID != "" {
+		return p.AgentTranscriptPath
+	}
+	return p.TranscriptPath
 }
 
 // readStopPayload drains stdin and decodes it; anything unparseable (a manual
@@ -1100,37 +1126,38 @@ func readStopPayload(r io.Reader) stopPayload {
 	return p
 }
 
-// sessionCoversDrift returns the covers findings in what THIS session changed
-// that the session has not already been told about.
+// sessionCoversDrift returns the covers findings in what the stopping agent (the
+// session, or at SubagentStop one subagent) changed that it has not already been
+// told about.
 //
 // The change set is the working tree plus the first-parent, non-merge commits
-// since the HEAD seen at this session's previous Stop. On a session's first Stop
-// there is no previous HEAD, so it is the commits since the session started (the
+// since the HEAD seen at this agent's previous Stop. On an agent's first Stop
+// there is no previous HEAD, so it is the commits since the agent started (its
 // transcript's first timestamp); the commit date floor stays on for later Stops
 // too, so fast-forwarding onto someone else's older commits never counts. A
 // branch-wide diff is the wrong scope: an integration branch can sit hundreds of
 // commits past its merge-base, and an agent committing as it goes leaves the
-// working tree empty by the time it stops. Concurrent sessions share the branch
-// and often the checkout, so a changed path counts only if this session (or one of
-// its subagents) edited it with an edit tool or committed it — see
-// readSessionWork. Without a session id (a manual run) the change set is the
-// working tree alone, unfiltered, and nothing is remembered between runs.
+// working tree empty by the time it stops. Concurrent agents share the branch
+// and often the checkout, so a changed path counts only if this agent edited it
+// with an edit tool or committed it — see readSessionWork. Without a session id
+// (a manual run) the change set is the working tree alone, unfiltered, and
+// nothing is remembered between runs.
 //
-// Each (doc, path) pair blocks once per session; the seen set accumulates, so a
+// Each (doc, path) pair blocks once per agent; the seen set accumulates, so a
 // file the agent keeps editing does not re-nag every turn.
 //
 // With measure set (usage logging is on), it also returns acted: docs an earlier
-// nag this session named that changed since the previous Stop, each reported once.
+// nag to this agent named that changed since the previous Stop, each reported once.
 func sessionCoversDrift(root, head string, p stopPayload, measure bool, stderr io.Writer) (fresh []audit.CoversFinding, acted []string) {
-	st, known := readCoversSession(root, p.SessionID)
+	st, known := readCoversSession(root, p.agent())
 	if !known && p.SessionID != "" {
-		st.since = transcriptStart(p.TranscriptPath)
+		st.since = transcriptStart(p.transcript())
 	}
 	if os.Getenv("DOCGRAPH_COVERS_OFF") != "" {
 		// The window (head, since) is also the trunk symbol scan's
 		// (trunkSessionRevs), so it advances with covers drift off too.
 		st.head = head
-		writeCoversSession(root, p.SessionID, st, !known)
+		writeCoversSession(root, p.agent(), st, !known)
 		return nil, nil
 	}
 	code, md, err := audit.WorktreeChanges(root)
@@ -1153,7 +1180,7 @@ func sessionCoversDrift(root, head string, p stopPayload, measure bool, stderr i
 	var mine map[string]bool
 	filtered := false
 	if len(findings) > 0 && p.SessionID != "" {
-		if w, ok := readSessionWork(p.TranscriptPath); ok {
+		if w, ok := readSessionWork(p.transcript()); ok {
 			work, mine, filtered = w, committedPaths(root, w.commits), true
 		}
 	}
@@ -1162,7 +1189,7 @@ func sessionCoversDrift(root, head string, p stopPayload, measure bool, stderr i
 		var paths []string
 		for _, path := range f.Paths {
 			if filtered && !mine[path] && !work.edited[realPath(filepath.Join(root, path))] {
-				continue // someone else's change: this session neither edited nor committed it
+				continue // someone else's change: this agent neither edited nor committed it
 			}
 			if k := f.Doc + "\t" + path; !st.seen[k] {
 				st.seen[k] = true
@@ -1174,7 +1201,7 @@ func sessionCoversDrift(root, head string, p stopPayload, measure bool, stderr i
 		}
 	}
 	st.head = head
-	writeCoversSession(root, p.SessionID, st, !known)
+	writeCoversSession(root, p.agent(), st, !known)
 	if len(fresh) > 0 {
 		diff, err := audit.CoversChangeDiff(root, rev, coveredPaths(fresh))
 		fresh = pointCovers(root, fresh, diff, err, stderr)
@@ -1251,63 +1278,55 @@ var editTools = map[string]bool{"Edit": true, "MultiEdit": true, "Write": true, 
 // on a detached HEAD (a worktree or an automated run), "[detached HEAD sha]".
 var commitLine = regexp.MustCompile(`\[(?:detached HEAD|[^\]\s"\\]+)(?: \([a-z-]+\))? ([0-9a-f]{7,40})\] `)
 
-// readSessionWork reads a session's own transcript and its subagents', or
-// returns ok=false when the transcript can't be read. A changed path the
-// session neither edited nor committed was changed by someone else sharing the
-// branch or the checkout, so it is not this session's to reconcile.
+// readSessionWork reads one agent's own transcript (a subagent's is separate
+// from its session's), or returns ok=false when it can't be read. A changed path
+// the agent neither edited nor committed was changed by someone else sharing the
+// branch or the checkout, so it is not this agent's to reconcile.
 func readSessionWork(transcript string) (w sessionWork, ok bool) {
 	w.edited = map[string]bool{}
-	files := []string{transcript}
-	sub, _ := filepath.Glob(filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents", "*.jsonl"))
-	files = append(files, sub...)
+	f, err := os.Open(transcript)
+	if err != nil {
+		return w, false
+	}
+	defer f.Close()
 	useMarker, resultMarker := []byte(`"type":"tool_use"`), []byte(`"type":"tool_result"`)
-	for i, name := range files {
-		f, err := os.Open(name)
-		if err != nil {
-			if i == 0 {
-				return w, false
+	r := bufio.NewReader(f)
+	for {
+		line, err := r.ReadBytes('\n')
+		if bytes.Contains(line, resultMarker) {
+			for _, m := range commitLine.FindAllSubmatch(line, -1) {
+				w.commits = append(w.commits, string(m[1]))
 			}
-			continue
 		}
-		r := bufio.NewReader(f)
-		for {
-			line, err := r.ReadBytes('\n')
-			if bytes.Contains(line, resultMarker) {
-				for _, m := range commitLine.FindAllSubmatch(line, -1) {
-					w.commits = append(w.commits, string(m[1]))
-				}
+		if bytes.Contains(line, useMarker) {
+			var rec struct {
+				Message struct {
+					Content json.RawMessage `json:"content"`
+				} `json:"message"`
 			}
-			if bytes.Contains(line, useMarker) {
-				var rec struct {
-					Message struct {
-						Content json.RawMessage `json:"content"`
-					} `json:"message"`
-				}
-				var items []struct {
-					Type  string `json:"type"`
-					Name  string `json:"name"`
-					Input struct {
-						FilePath     string `json:"file_path"`
-						NotebookPath string `json:"notebook_path"`
-					} `json:"input"`
-				}
-				if json.Unmarshal(line, &rec) == nil && json.Unmarshal(rec.Message.Content, &items) == nil {
-					for _, it := range items {
-						if it.Type == "tool_use" && editTools[it.Name] {
-							for _, p := range []string{it.Input.FilePath, it.Input.NotebookPath} {
-								if p != "" {
-									w.edited[realPath(p)] = true
-								}
+			var items []struct {
+				Type  string `json:"type"`
+				Name  string `json:"name"`
+				Input struct {
+					FilePath     string `json:"file_path"`
+					NotebookPath string `json:"notebook_path"`
+				} `json:"input"`
+			}
+			if json.Unmarshal(line, &rec) == nil && json.Unmarshal(rec.Message.Content, &items) == nil {
+				for _, it := range items {
+					if it.Type == "tool_use" && editTools[it.Name] {
+						for _, p := range []string{it.Input.FilePath, it.Input.NotebookPath} {
+							if p != "" {
+								w.edited[realPath(p)] = true
 							}
 						}
 					}
 				}
 			}
-			if err != nil {
-				break
-			}
 		}
-		f.Close()
+		if err != nil {
+			break
+		}
 	}
 	return w, true
 }
@@ -1551,8 +1570,8 @@ type driftNags struct {
 // including an unresolvable state dir, which must never suppress.
 func (n driftNags) load() (scanned string, keys map[string]bool) {
 	keys = map[string]bool{}
-	if n.session.SessionID != "" {
-		st, _ := readCoversSession(n.root, n.session.SessionID)
+	if id := n.session.agent(); id != "" {
+		st, _ := readCoversSession(n.root, id)
 		return st.nagAt, st.nags
 	}
 	p := docDriftStatePath(n.root, "")
@@ -1581,10 +1600,10 @@ func (n driftNags) save(scanned string, fs []audit.DocDriftFinding) {
 	if len(fs) == 0 {
 		scanned = ""
 	}
-	if id := n.session.SessionID; id != "" {
+	if id := n.session.agent(); id != "" {
 		st, known := readCoversSession(n.root, id)
 		if !known {
-			st.since = transcriptStart(n.session.TranscriptPath)
+			st.since = transcriptStart(n.session.transcript())
 		}
 		st.nagAt, st.nags = scanned, keys
 		writeCoversSession(n.root, id, st, !known)

@@ -91,7 +91,7 @@ the push without a wrapper. `docgraph install-hook` writes a tracked
 `covers-drift` as **advisory** riders — each prints its nag but never blocks, and
 each hook line ends `|| true` so not even an operational error can abort a push.
 Separately, `docgraph doc-drift` is meant to be wired as a **Stop hook** by the
-agent harness (e.g. a Claude Code `Stop` hook entry that runs `docgraph
+agent harness (Claude Code `Stop` and `SubagentStop` entries that run `docgraph
 doc-drift`): it fires at the end of a turn, not at push time, so the agent hears
 about drift while it can still act — see
 [`doc-drift`](docs/drift.md#doc-drift--the-stop-hook-staleness-gate) in
@@ -331,19 +331,22 @@ restating the vocabulary, so the schema and the checks can't drift apart.
   declaration added inside agent tooling is just as undocumented as one in
   `CLAUDE.md`. Do not apply `defaultIgnores`/`.docgraphignore` here.
 - **A Stop hook is heard only by blocking — so `doc-drift` blocks once per
-  finding, and its covers join is scoped to the session or it is noise.** Exit-0
-  output reaches only the debug log; every channel the agent sees keeps the turn
-  from ending. A push-time advisory arrives after the work is done and goes
-  unread, so covers drift is raised at Stop: once per (doc, path) per session
-  (`sessionCoversDrift`), then the agent may stop. The tempting scopes are both
+  finding, and its covers join is scoped to the stopping agent or it is noise.**
+  Exit-0 output reaches only the debug log; every channel the agent sees keeps the
+  turn from ending. A push-time advisory arrives after the work is done and goes
+  unread, so covers drift is raised at Stop: once per (doc, path) per agent
+  (`sessionCoversDrift`), then the agent may stop. The tempting scopes are all
   wrong: the branch diff `doc-drift`'s symbol scan uses sees hundreds of unrelated
-  files on a long-lived integration branch, and the working tree alone sees
-  nothing once the agent has committed. The change set is the first-parent,
-  non-merge commits since the HEAD at the session's previous Stop (first Stop:
-  since the transcript's first timestamp) plus the working tree, and a path counts
-  only if the session edited it with an edit tool or committed it
-  (`readSessionWork`) — concurrent sessions commit to the same branch inside the
-  same window, and merely reading or grepping a file is not changing it. The seen
+  files on a long-lived integration branch, the working tree alone sees nothing
+  once the agent has committed, and counting a subagent's edits as its parent's
+  blocks a parent that is only waiting, over a file the subagent is still editing.
+  The change set is the first-parent, non-merge commits since the HEAD at the
+  agent's previous Stop (first Stop: since its transcript's first timestamp) plus
+  the working tree, and a path counts only if the agent edited it with an edit
+  tool or committed it, per its own transcript (`readSessionWork`; a subagent's
+  is `agent_transcript_path`, checked at `SubagentStop`) — concurrent agents
+  commit to the same branch inside the same window, and merely reading or
+  grepping a file is not changing it. The seen
   set is per repo (git common dir), not per worktree. Widening any of
   these makes the nag noise, and a noisy nag goes unread.
 
