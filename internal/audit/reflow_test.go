@@ -1,6 +1,8 @@
 package audit
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -62,5 +64,22 @@ func TestReflowSameWords(t *testing.T) {
 	}
 	if got, err := Reflow(strings.Repeat("word ", 3)); err != nil || got != "word word word " {
 		t.Fatalf("a single line is unchanged: %q %v", got, err)
+	}
+}
+
+// The wrapped check flags a doc Reflow would rewrite, and passes one already on
+// one line per paragraph.
+func TestWrappedDocsFlagsOnlyRewritableDocs(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("wrapped.md", "# T\n\nOne paragraph\nhard wrapped.\n")
+	write("flat.md", "# T\n\nOne paragraph on one line.\n")
+	got := wrappedDocs(dir, []string{"wrapped.md", "flat.md", "missing.md"})
+	if len(got) != 1 || got[0] != "wrapped.md" {
+		t.Fatalf("wrappedDocs = %v, want [wrapped.md]", got)
 	}
 }

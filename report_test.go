@@ -24,6 +24,7 @@ func fullReport() (audit.Report, []audit.LeakFinding) {
 		BrokenEdges:         []audit.BrokenEdge{{Source: "docs/c.md", Rel: "covers", Target: "src/x.go", Reason: "not in the repo"}},
 		EdgeCycles:          [][]string{{"docs/d.md", "docs/e.md"}},
 		Disconnected:        []string{"docs/f.md"},
+		Wrapped:             []string{"docs/g.md"},
 	}, []audit.LeakFinding{
 		{File: "src/y.go", Line: 7, Match: "SECRET", Pattern: "secret"},
 	}

@@ -27,6 +27,7 @@ They answer different questions and are **not** a single union: a doc can be fin
 6. **Leaks** — tracked file *content* matching a configured leak pattern (see [leaks.md](leaks.md)).
 7. **Frontmatter** — every doc except `README.md` (matched by basename) must carry a leading YAML block (first line `---` to the next `---`) that is well-formed YAML and declares a `type`. A missing block, malformed YAML, or a missing `type` is a finding; `README.md` is exempt (see *Where to put frontmatter* below). `type` is an advisory vocabulary — see `docgraph schema` below.
 8. **Edges** — every entry in a frontmatter `links:` list must carry a `rel` and a `to`; every internal `to` target (a repo-root-relative `.md` doc or code path) must exist; and `part-of` / `supersedes` edges between docs must not form a cycle. External URLs and `owner/repo:...` cross-repo targets are never checked.
+9. **Wrapped** — a tracked doc whose prose is hard-wrapped: one `docgraph reflow` would rewrite. A wrapped line breaks grep for a phrase and turns a one-word edit into a reflowed paragraph. A doc reflow refuses (its words wouldn't survive) never fails it. Fix with `docgraph reflow`.
 
 ## `docgraph schema` — the frontmatter vocabulary
 

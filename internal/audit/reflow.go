@@ -2,9 +2,28 @@ package audit
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
+
+// wrappedDocs is the `wrapped` check: each tracked doc that Reflow would
+// rewrite. A doc Reflow refuses (its words wouldn't survive) is left to the
+// writer, so it never blocks a push.
+func wrappedDocs(repoRoot string, tracked []string) []string {
+	var wrapped []string
+	for _, rel := range tracked {
+		data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+		if err != nil {
+			continue
+		}
+		if out, err := Reflow(string(data)); err == nil && out != string(data) {
+			wrapped = append(wrapped, rel)
+		}
+	}
+	return wrapped
+}
 
 // Reflow joins hard-wrapped prose so each paragraph, list item and blockquote
 // paragraph sits on one line: a wrapped line breaks grep for a phrase and turns

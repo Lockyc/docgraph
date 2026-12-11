@@ -152,7 +152,7 @@ func mkMetadataIslandRepo(t *testing.T) string {
 	// doesn't need its own block) rather than at docs/a.md, so the island under test
 	// stays isolated to exactly docs/a.md.
 	write("README.md", "# repo\n")
-	write("CLAUDE.md", "---\ntype: index\nlinks:\n  - rel: see-also\n    to: README.md\n---\nhub\n[a](docs/a.md)\n")
+	write("CLAUDE.md", "---\ntype: index\nlinks:\n  - rel: see-also\n    to: README.md\n---\nhub\n\n[a](docs/a.md)\n")
 	write("docs/a.md", "---\ntype: reference\n---\nno metadata edges\n")
 	git := func(a ...string) {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
@@ -1440,8 +1440,9 @@ func TestFlagsParseAfterPositionalPath(t *testing.T) {
 		code := run(args, &out, &errb)
 		return out.String() + errb.String(), code
 	}
-	before, codeBefore := call("--skip", "leaks,orphans,broken,anchors,untracked,frontmatter,edges,disconnected", ".")
-	after, codeAfter := call(".", "--skip", "leaks,orphans,broken,anchors,untracked,frontmatter,edges,disconnected")
+	all := strings.Join(checkNames, ",")
+	before, codeBefore := call("--skip", all, ".")
+	after, codeAfter := call(".", "--skip", all)
 	if before != after || codeBefore != codeAfter {
 		t.Errorf("flags must parse the same before and after the path\n before (%d): %q\n after  (%d): %q",
 			codeBefore, before, codeAfter, after)

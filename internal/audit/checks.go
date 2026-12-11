@@ -113,6 +113,13 @@ var Checks = []Check{
 		},
 		Findings: func(r Report, _ []LeakFinding) []Finding { return same(r.Disconnected) },
 	},
+	{
+		Name: "wrapped", Heading: "WRAPPED", Title: "docs with hard-wrapped prose (one line per paragraph, list item and quote)",
+		Fix: []string{
+			"  WRAPPED   → `docgraph reflow` rewrites them in place; or `--skip wrapped`.",
+		},
+		Findings: func(r Report, _ []LeakFinding) []Finding { return same(r.Wrapped) },
+	},
 }
 
 // same is the findings for a list of paths, each shown as itself at every detail.

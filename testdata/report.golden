@@ -25,7 +25,10 @@ LEAKS (1) — tree content matching a leak pattern:
 DISCONNECTED (1) — frontmatter docs with no doc→doc edge (metadata island):
   docs/f.md
 
-docgraph: 9 finding(s) → exit 1 (as the pre-push gate, this aborted the push). Fix:
+WRAPPED (1) — docs with hard-wrapped prose (one line per paragraph, list item and quote):
+  docs/g.md
+
+docgraph: 10 finding(s) → exit 1 (as the pre-push gate, this aborted the push). Fix:
   ORPHAN    → link it in from a reachable doc; or `--ignore '<glob>'` (a
               .docgraphignore entry) if it is intentionally standalone; or delete it.
   BROKEN    → repair or remove the dead .md link at the shown file:line.
@@ -40,3 +43,4 @@ docgraph: 9 finding(s) → exit 1 (as the pre-push gate, this aborted the push).
               scoped under `[[dir]]`) to your leaks.toml if the match is legitimate.
   DISCONNECTED → give the doc a frontmatter part-of/see-also/depends-on edge to a
                 related doc (a covers→code edge does not count); or `--skip disconnected`.
+  WRAPPED   → `docgraph reflow` rewrites them in place; or `--skip wrapped`.

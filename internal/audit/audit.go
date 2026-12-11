@@ -42,6 +42,7 @@ type Report struct {
 	BrokenEdges         []BrokenEdge
 	EdgeCycles          [][]string
 	Disconnected        []string
+	Wrapped             []string // tracked docs `docgraph reflow` would rewrite
 }
 
 func (r Report) HasFindings() bool {
@@ -290,5 +291,6 @@ func Audit(repoRoot string, opts Options) (Report, error) {
 		BrokenEdges:         brokenEdgeFindings,
 		EdgeCycles:          edgeCycles,
 		Disconnected:        mg.Islands(),
+		Wrapped:             wrappedDocs(repoRoot, tracked),
 	}, nil
 }
