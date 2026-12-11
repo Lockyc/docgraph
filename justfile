@@ -121,4 +121,7 @@ release notes="RELEASE_NOTES.md":
     git tag -a "${tag}" -m "${tag}" main
     git push origin "${tag}"
     gh release create "${tag}" --target main --title "${tag}" --notes-file "{{notes}}"
+    # The notes are this release's alone: a file left behind would pass the notes
+    # check above at the next release and ship this release's notes again.
+    rm -f "{{notes}}"
     echo "✓ released ${tag}"
