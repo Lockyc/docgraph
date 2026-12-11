@@ -213,7 +213,7 @@ func runLeaksRules(args []string, stdout, stderr io.Writer) int {
 // bare PATH that omits ~/go/bin, so 'command -v docgraph' alone is unreliable and
 // would make the gate fail-closed (blocked) purely because it couldn't see an
 // installed binary. Fall back to the Go install dirs before giving up. Both the
-// whole-state check and footgun-drift share this one resolution — do not retype
+// whole-state check, footgun-drift and covers-drift share this one resolution; do not retype
 // it inline a second time.
 func docgraphBinFunc() string {
 	return `docgraph_bin() {
@@ -1868,7 +1868,7 @@ func runStale(args []string, stdout, stderr io.Writer) int {
 // human-readable markdown by default, or a stable JSON payload with --json (the
 // seam Mycelium ingests). --ref <ref> reads the committed state at that ref from
 // the object store instead of the working tree (bare-repo capable). A read-only
-// view — never part of the gate; always 0.
+// view, never part of the gate: 0, or 2 when it can't read the graph.
 func runGraph(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("docgraph graph", flag.ContinueOnError)
 	fs.SetOutput(stderr)

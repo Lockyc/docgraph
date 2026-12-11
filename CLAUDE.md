@@ -287,8 +287,8 @@ restating the vocabulary, so the schema and the checks can't drift apart.
     island that trips `disconnected`; the fix is a real doc→doc edge (a `part-of`
     up to the entry doc, or a `see-also` across), not demoting the `covers` edge.
 - **Exclude tooling, not real docs — don't re-narrow to `docs/`.** Orphan
-  candidates are *all* tracked `.md` except the `defaultIgnores` (`.claude/**`
-  and `.agents/**` agent skill/config files, which aren't documentation, plus
+  candidates are *all* tracked `.md` except the `defaultIgnores` (agent
+  skill/config files and plan scratch, which aren't documentation, plus
   untracked scratch). A real doc outside `docs/` (a config-dir README, e.g. a
   `monitoring/README.md`) **is** a document and must be audited. `.claude/**` and
   `.agents/**` files are runtime tooling; a config-dir README is not — keep that

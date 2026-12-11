@@ -37,8 +37,8 @@ or vice versa. Both are flagged.
    (`CLAUDE.md`/`README.md`/`AGENTS.md`/`docs/index.md` + `--root`) are exempt.
    Frontmatter doc→doc edges do **not** count here — they belong to the metadata
    graph. Every real `.md` is audited, including docs outside `docs/` (e.g. a
-   config-dir README); only agent tooling under `.claude/` and `.agents/` plus
-   untracked scratch are excluded.
+   config-dir README); only the paths in `defaultIgnores` plus untracked scratch
+   are excluded.
 2. **Disconnected** — a **metadata-graph island**: a doc that carries frontmatter
    but participates in zero doc→doc edges in *either* direction. `covers` (code
    ownership) and `source` (external provenance) edges don't count, so a doc whose
@@ -56,7 +56,7 @@ or vice versa. Both are flagged.
 6. **Leaks** — tracked file *content* matching a configured leak pattern (see
    [leaks.md](leaks.md)).
 7. **Frontmatter** — every doc except `README.md` (matched by basename) must
-   carry a leading YAML block (first line exactly `---` to the next `---`) that is
+   carry a leading YAML block (first line `---` to the next `---`) that is
    well-formed YAML and declares a `type`. A missing block, malformed YAML, or a
    missing `type` is a finding; `README.md` is exempt (see *Where to put
    frontmatter* below). `type` is an advisory vocabulary — see `docgraph schema`
