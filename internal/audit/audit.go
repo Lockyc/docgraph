@@ -291,6 +291,6 @@ func Audit(repoRoot string, opts Options) (Report, error) {
 		BrokenEdges:         brokenEdgeFindings,
 		EdgeCycles:          edgeCycles,
 		Disconnected:        mg.Islands(),
-		Wrapped:             wrappedDocs(repoRoot, tracked),
+		Wrapped:             wrappedDocs(repoRoot, tracked, globs),
 	}, nil
 }

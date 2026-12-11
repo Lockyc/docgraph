@@ -8,12 +8,16 @@ import (
 	"strings"
 )
 
-// wrappedDocs is the `wrapped` check: each tracked doc that Reflow would
-// rewrite. A doc Reflow refuses (its words wouldn't survive) is left to the
-// writer, so it never blocks a push.
-func wrappedDocs(repoRoot string, tracked []string) []string {
+// wrappedDocs is the `wrapped` check: each tracked doc outside the ignore
+// layers (the set `docgraph reflow` rewrites) that Reflow would rewrite. A doc
+// Reflow refuses (its words wouldn't survive) is left to the writer, so it never
+// blocks a push.
+func wrappedDocs(repoRoot string, tracked, globs []string) []string {
 	var wrapped []string
 	for _, rel := range tracked {
+		if matchesIgnore(rel, globs) {
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(rel)))
 		if err != nil {
 			continue

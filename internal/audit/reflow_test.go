@@ -68,7 +68,7 @@ func TestReflowSameWords(t *testing.T) {
 }
 
 // The wrapped check flags a doc Reflow would rewrite, and passes one already on
-// one line per paragraph.
+// one line per paragraph and one the ignore layers exclude, as reflow skips it.
 func TestWrappedDocsFlagsOnlyRewritableDocs(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, body string) {
@@ -78,7 +78,11 @@ func TestWrappedDocsFlagsOnlyRewritableDocs(t *testing.T) {
 	}
 	write("wrapped.md", "# T\n\nOne paragraph\nhard wrapped.\n")
 	write("flat.md", "# T\n\nOne paragraph on one line.\n")
-	got := wrappedDocs(dir, []string{"wrapped.md", "flat.md", "missing.md"})
+	if err := os.MkdirAll(filepath.Join(dir, "transcripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("transcripts/a.md", "# T\n\nIgnored and\nwrapped.\n")
+	got := wrappedDocs(dir, []string{"wrapped.md", "flat.md", "missing.md", "transcripts/a.md"}, []string{"transcripts/**"})
 	if len(got) != 1 || got[0] != "wrapped.md" {
 		t.Fatalf("wrappedDocs = %v, want [wrapped.md]", got)
 	}
