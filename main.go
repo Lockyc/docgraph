@@ -380,6 +380,15 @@ func maybeLog(configFlag, cmd, root string, exit int, rep audit.Report, leaks []
 	_ = audit.LogRun(logPath, rec) // best-effort: a gate never fails because the log is unwritable.
 }
 
+// logCmd appends a CmdRecord for a push rider or a view, best-effort like maybeLog.
+func logCmd(cmd, root string, exit int, counts map[string]int, files map[string][]string, stderr io.Writer) {
+	logPath, level, ok := logTarget("", stderr)
+	if !ok {
+		return
+	}
+	_ = audit.LogRun(logPath, audit.CmdRecord(cmd, root, version, exit, counts, files, level, time.Now()))
+}
+
 // logTarget resolves where and at what level to log, or ok=false when logging is
 // off. Every logging command goes through it, so the opt-in, the kill switch and
 // the non-fatal config handling are one decision.
@@ -620,6 +629,11 @@ func runFootgunDrift(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 		fmt.Fprintf(stderr, "docgraph: %v\n", err)
 		return 2
 	}
+	var where []string
+	for _, f := range findings {
+		where = append(where, fmt.Sprintf("%s:%d", f.File, f.Line))
+	}
+	logCmd("footgun-drift", root, 0, map[string]int{"footguns": len(findings)}, map[string][]string{"footguns": where}, stderr)
 	if len(findings) == 0 {
 		return 0
 	}
@@ -817,6 +831,11 @@ func runCoversDrift(args []string, stdin io.Reader, stdout, stderr io.Writer) in
 		fmt.Fprintf(stderr, "docgraph: %v\n", err)
 		return 2
 	}
+	var nagged []string
+	for _, f := range findings {
+		nagged = append(nagged, f.Doc)
+	}
+	logCmd("covers-drift", root, 0, map[string]int{"covers": len(findings)}, map[string][]string{"covers": nagged}, stderr)
 	if len(findings) == 0 {
 		return 0
 	}
@@ -1776,9 +1795,11 @@ func runCovers(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docgraph: %v\n", err)
 		return 2
 	}
-	for _, src := range audit.CoversOf(docs, positional[0]) {
+	srcs := audit.CoversOf(docs, positional[0])
+	for _, src := range srcs {
 		fmt.Fprintln(stdout, src)
 	}
+	logCmd("covers", root, 0, map[string]int{"docs": len(srcs)}, map[string][]string{"docs": srcs}, stderr)
 	return 0
 }
 
@@ -1820,6 +1841,7 @@ func runIndex(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fmt.Fprint(stdout, audit.IndexMarkdown(docs, *dest))
+	logCmd("index", root, 0, map[string]int{"docs": len(docs)}, nil, stderr)
 	return 0
 }
 
@@ -1858,9 +1880,12 @@ func runStale(args []string, stdout, stderr io.Writer) int {
 		lines = append(lines, line{m.File, fmt.Sprintf("%s (verified %s — covered code changed %s: %s)", m.File, m.Verified, m.Changed, m.Path)})
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].file < lines[j].file })
+	var stale []string
 	for _, l := range lines {
 		fmt.Fprintln(stdout, l.text)
+		stale = append(stale, l.file)
 	}
+	logCmd("stale", root, 0, map[string]int{"stale": len(lines)}, map[string][]string{"stale": stale}, stderr)
 	return 0
 }
 
@@ -1898,6 +1923,7 @@ func runGraph(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "docgraph: %v\n", err)
 		return 2
 	}
+	logCmd("graph", v.RepoRoot, 0, map[string]int{"docs": len(v.Nodes)}, nil, stderr)
 	if *asJSON {
 		b, err := v.JSON()
 		if err != nil {

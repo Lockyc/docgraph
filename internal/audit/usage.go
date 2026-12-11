@@ -25,8 +25,9 @@ func (c LogConfig) Active() bool { return c.Enabled && c.Level >= 1 && c.Level <
 
 // UsageRecord is one JSONL line per docgraph run. Level gates the optional detail:
 // Files (paths, level ≥2) and Findings (paths + broken targets + leak MATCH TEXT,
-// level 3) are the escalating tiers. Cmd names the subcommand — `run` (BuildRecord)
-// and `doc-drift` (DocDriftRecord) — sharing one file and shape so trends span them.
+// level 3) are the escalating tiers. Cmd names the subcommand: `run` (BuildRecord),
+// `doc-drift` (DocDriftRecord) and the rest (CmdRecord) share one file and shape
+// so trends span them.
 type UsageRecord struct {
 	TS       string              `json:"ts"`
 	Version  string              `json:"version"`
@@ -135,6 +136,31 @@ func DocDriftRecord(repo, version string, exit int, fs []DocDriftFinding, covers
 		Counts:  counts,
 	}
 	if level >= 2 {
+		rec.Files = files
+	}
+	return rec
+}
+
+// CmdRecord is the usage record for every other subcommand: the push riders
+// (footgun-drift, covers-drift) and the read-only views (covers, index, stale,
+// graph). Counts says how much it reported; level 2 adds the paths. None of
+// these carries match text, so level 3 logs what level 2 does.
+func CmdRecord(cmd, repo, version string, exit int, counts map[string]int, files map[string][]string, level int, now time.Time) UsageRecord {
+	checks := make([]string, 0, len(counts))
+	for k := range counts {
+		checks = append(checks, k)
+	}
+	sort.Strings(checks)
+	rec := UsageRecord{
+		TS:      now.Format(time.RFC3339),
+		Version: version,
+		Repo:    repo,
+		Cmd:     cmd,
+		Checks:  checks,
+		Exit:    exit,
+		Counts:  counts,
+	}
+	if level >= 2 && len(files) > 0 {
 		rec.Files = files
 	}
 	return rec

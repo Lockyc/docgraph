@@ -20,6 +20,8 @@ quiet Stop. Its counts are `dangling`, `value`, `covers` (docs nagged),
 (nagged docs since changed); level 2 adds the doc paths. `covers_acted` against
 `covers` is how often a covers nag leads to a doc edit.
 
+The push riders and the views log every run: `footgun-drift` counts `footguns`, `covers-drift` counts `covers` (docs nagged), `covers` and `index` and `graph` count `docs`, and `stale` counts `stale`. Level 2 adds the paths.
+
 Enable it in `~/.config/docgraph/config.toml` (resolved `--config` →
 `$DOCGRAPH_CONFIG` → `$XDG_CONFIG_HOME/docgraph/config.toml`):
 

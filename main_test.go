@@ -1265,6 +1265,37 @@ func TestRunCovers(t *testing.T) {
 	}
 }
 
+// Every view writes a usage record when logging is on, so it shows whether
+// agents use the views at all.
+func TestViewsLogTheirUse(t *testing.T) {
+	dir := setupRepoMain(t, map[string]string{"CLAUDE.md": "x\n"})
+	restore := chdir(t, dir)
+	defer restore()
+	logf := filepath.Join(t.TempDir(), "usage.jsonl")
+	cfg := filepath.Join(t.TempDir(), "config.toml")
+	os.WriteFile(cfg, []byte("[log]\nenabled = true\nlevel = 1\npath = "+strconv.Quote(logf)+"\n"), 0o644)
+	t.Setenv("DOCGRAPH_CONFIG", cfg)
+	for name, run := range map[string]func([]string, io.Writer, io.Writer) int{
+		"index": runIndex, "stale": runStale, "graph": runGraph,
+	} {
+		var out, errb bytes.Buffer
+		if code := run(nil, &out, &errb); code != 0 {
+			t.Fatalf("%s: exit %d, stderr=%s", name, code, errb.String())
+		}
+	}
+	var out, errb bytes.Buffer
+	runCovers([]string{"x.go"}, &out, &errb)
+	b, err := os.ReadFile(logf)
+	if err != nil {
+		t.Fatalf("log not written: %v", err)
+	}
+	for _, cmd := range []string{"index", "stale", "graph", "covers"} {
+		if !strings.Contains(string(b), `"cmd":"`+cmd+`"`) {
+			t.Errorf("no %s record in:\n%s", cmd, b)
+		}
+	}
+}
+
 // TestViewsRefuseStrayArguments pins that a view never silently ignores an
 // argument: `graph ../other-repo` must not print the cwd's graph.
 func TestViewsRefuseStrayArguments(t *testing.T) {
