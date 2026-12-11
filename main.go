@@ -945,7 +945,8 @@ func runDocDrift(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var diff audit.CodeDiff
 	nags := driftNags{root: root}
 	if spec := docDriftDiffBase(root, head); spec == "HEAD" && payload.SessionID != "" {
-		diff, err = audit.SessionDocDriftDiff(root, trunkSessionRevs(root, head, payload))
+		revs, edited := trunkSessionRevs(root, head, payload)
+		diff, err = audit.SessionDocDriftDiff(root, revs, edited)
 		nags.session = payload
 	} else {
 		diff, err = audit.DocDriftDiff(root, spec)
@@ -1018,31 +1019,36 @@ func clearDocDriftError(root string) {
 // previous Stop — on its first Stop, since its transcript's first timestamp — for
 // the trunk's symbol scan. It reads the state sessionCoversDrift keeps and must
 // run before that function advances it. An empty selection (HEAD unmoved since
-// the last Stop) is returned as a range that selects nothing, leaving the
-// working tree alone.
+// the last Stop) is returned as a range that selects nothing.
 //
 // Within that window only this agent's commits count — one it made, or one
 // touching a file it edited (readSessionWork) — so another agent's commit on the
-// shared trunk never blocks this one. An unreadable transcript keeps the whole
-// window, the fallback sessionCoversDrift uses.
-func trunkSessionRevs(root, head string, p stopPayload) []string {
+// shared trunk never blocks this one. edited is the same limit for the
+// uncommitted half (SessionDocDriftDiff's mine): the repo-relative paths this
+// agent edited, so another agent's uncommitted edits in the shared checkout
+// never block it either. An unreadable transcript keeps the whole window and a
+// nil edited, the fallback sessionCoversDrift uses.
+func trunkSessionRevs(root, head string, p stopPayload) (revs, edited []string) {
 	none := []string{head + ".." + head}
+	work, ok := readSessionWork(p.transcript())
+	if ok {
+		edited = work.editedIn(root)
+	}
 	st, known := readCoversSession(root, p.agent())
 	if !known {
 		st.since = transcriptStart(p.transcript())
 	}
 	rev := sessionRevs(root, head, st)
 	if rev == nil {
-		return none
+		return none, edited
 	}
-	work, ok := readSessionWork(p.transcript())
 	if !ok {
-		return rev
+		return rev, nil
 	}
 	args := audit.SessionLog(rev, "--name-only", "--format=%x00%H")
 	out, err := audit.GitCmd(root, args...).Output()
 	if err != nil {
-		return rev
+		return rev, nil
 	}
 	var mine []string
 	for _, rec := range strings.Split(string(out), "\x00")[1:] {
@@ -1052,9 +1058,23 @@ func trunkSessionRevs(root, head string, p stopPayload) []string {
 		}
 	}
 	if len(mine) == 0 {
-		return none
+		return none, edited
 	}
-	return append([]string{"--no-walk"}, mine...)
+	return append([]string{"--no-walk"}, mine...), edited
+}
+
+// editedIn returns the files w edited inside root, repo-relative and sorted:
+// never nil, so an agent that edited nothing reads as nothing, not as unknown.
+func (w sessionWork) editedIn(root string) []string {
+	base := realPath(root)
+	out := []string{}
+	for p := range w.edited {
+		if rel, err := filepath.Rel(base, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			out = append(out, filepath.ToSlash(rel))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // sessionMadeCommit reports whether commit sha, changing paths, is this

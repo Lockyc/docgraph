@@ -367,7 +367,12 @@ func (d CodeDiff) DocsDiff() (string, error) {
 // selects, followed by the uncommitted diff against HEAD. It is the trunk's
 // change set: there the merge-base is HEAD itself, so a plain diff would see only
 // what the session has not yet committed.
-func SessionDocDriftDiff(root string, revArgs []string) (CodeDiff, error) {
+//
+// mine limits the uncommitted half to the paths the stopping agent edited
+// (repo-relative), so another agent's uncommitted work in a shared checkout
+// never counts against it. nil means the agent's edits are unknown and the whole
+// worktree diff counts; an empty, non-nil mine means it edited nothing.
+func SessionDocDriftDiff(root string, revArgs, mine []string) (CodeDiff, error) {
 	excl, err := ignoreExcludes(root)
 	if err != nil {
 		return CodeDiff{}, err
@@ -378,7 +383,23 @@ func SessionDocDriftDiff(root string, revArgs []string) (CodeDiff, error) {
 	if err != nil {
 		return CodeDiff{}, gitError(err)
 	}
-	worktree, err := gitDiff(root, "HEAD", excl...)
+	var worktree string
+	switch {
+	case mine == nil:
+		worktree, err = gitDiff(root, "HEAD", excl...)
+	case len(mine) > 0:
+		wargs := []string{"diff", "HEAD", "--"}
+		for _, p := range mine {
+			wargs = append(wargs, ":(literal)"+p)
+		}
+		// nonCodePathspec without its leading "." include: the agent's paths are the includes.
+		wargs = append(append(wargs, nonCodePathspec[1:]...), excl...)
+		var out []byte
+		if out, err = GitCmd(root, wargs...).Output(); err != nil {
+			err = gitError(err)
+		}
+		worktree = string(out)
+	}
 	if err != nil {
 		return CodeDiff{}, err
 	}

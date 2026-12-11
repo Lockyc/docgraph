@@ -82,15 +82,15 @@ regenerate with `docgraph install-hook --force` to pick up new ones.
 Wire `doc-drift` into your agent harness's `Stop` and `SubagentStop` hooks
 (invoked directly, no wrapper) so it runs whenever an agent ends a turn, catching
 tracked docs that still describe code which just changed underneath them — before
-that agent hands control back. Each agent is checked on its own edits only: a
-subagent's are its own, never its parent's.
+that agent hands control back. Covers drift and the trunk's symbol scan check
+each agent on its own edits only: a subagent's are its own, never its parent's.
 
 It scans a **working-tree-inclusive** range — base→worktree, covering committed
 *and* uncommitted changes.
 On a feature branch the range starts at the closest integration branch's
 merge-base (the whole branch so far). On a trunk branch it covers only this
 agent's changes: commits since the agent's previous turn ended (its last Stop),
-plus the working tree; without a session (a manual run), the working tree alone. It flags
+plus its uncommitted edits to files it edited; without a session (a manual run), the working tree alone. It flags
 two mechanical staleness classes, and both **block** the turn from ending:
 
 1. **Dangling reference** — a symbol whose *definition* was removed in the diff

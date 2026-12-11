@@ -57,7 +57,7 @@ func sessionFindings(t *testing.T, files map[string]string, edits ...string) []D
 		writeFile(t, dir, "c.go", content)
 		git("commit", "-qam", "edit"+string(rune('0'+i)))
 	}
-	d, err := SessionDocDriftDiff(dir, []string{base + "..HEAD"})
+	d, err := SessionDocDriftDiff(dir, []string{base + "..HEAD"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

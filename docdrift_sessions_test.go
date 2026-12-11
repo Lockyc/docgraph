@@ -26,6 +26,28 @@ func (r *sessionRepo) otherSession(id string) func() (int, string) {
 	}
 }
 
+// On a trunk the symbol scan's uncommitted half is the stopping agent's own
+// edits: a parent waiting on a background subagent is not blocked when that
+// subagent removes a symbol a doc names and hasn't committed yet.
+func TestDocDriftTrunkParentSkipsSubagentUncommittedRemoval(t *testing.T) {
+	r := newSessionRepo(t)
+	t.Setenv("DOCGRAPH_COVERS_OFF", "1")
+	r.write("src/w.go", "package src\n\ntype OldWidget struct{}\n")
+	r.write("docs/widgets.md", "---\ntype: reference\n---\n\nOldWidget.\n")
+	r.commitAt("2020-01-02T00:00:00Z", "widgets")
+	r.asAgent(r.subagent("a1"), func() {
+		r.named("src/w.go")
+		r.write("src/w.go", "package src\n")
+	})
+	if code, msg := r.stop("s1"); code != 0 {
+		t.Fatalf("subagent's uncommitted removal at the parent's Stop -> want 0, got %d:\n%s", code, msg)
+	}
+	r.named("src/w.go")
+	if code, msg := r.stop("s1"); code != 2 || !strings.Contains(msg, "`OldWidget`") {
+		t.Fatalf("once the parent edits the file too -> want 2 naming OldWidget, got %d:\n%s", code, msg)
+	}
+}
+
 // On a trunk each session's symbol scan covers its own commits, so what it was
 // already told is its own: another session's Stop in the same checkout, clean or
 // with a finding of its own, must not make this session's finding block again.
@@ -64,7 +86,8 @@ func TestDocDriftCoversOffStillAdvancesTheWindow(t *testing.T) {
 	out, _ := exec.Command("git", "-C", r.dir, "rev-parse", "HEAD").Output()
 	head := strings.TrimSpace(string(out))
 	p := stopPayload{SessionID: "s1", TranscriptPath: r.transcript}
-	if got, want := trunkSessionRevs(r.dir, head, p), []string{head + ".." + head}; !slices.Equal(got, want) {
+	if got, _ := trunkSessionRevs(r.dir, head, p); !slices.Equal(got, []string{head + ".." + head}) {
+		want := []string{head + ".." + head}
 		t.Fatalf("HEAD unmoved since the last Stop -> want the empty window %v, got %v", want, got)
 	}
 }
