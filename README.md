@@ -14,12 +14,18 @@ ORPHANS (1) — docs unreachable by link/path-following:
   docs/old-notes.md
 
 BROKEN LINKS (1) — .md targets that don't exist:
-  docs/setup.md:9 → docs/install.md
+  docs/setup.md:11 → docs/install.md
 
-docgraph: 2 finding(s) → exit 1 (as the pre-push gate, this aborted the push). Fix:
+DISCONNECTED (2) — frontmatter docs with no doc→doc edge (metadata island):
+  docs/old-notes.md
+  docs/setup.md
+
+docgraph: 4 finding(s) → exit 1 (as the pre-push gate, this aborted the push). Fix:
   ORPHAN    → link it in from a reachable doc; or `--ignore '<glob>'` (a
               .docgraphignore entry) if it is intentionally standalone; or delete it.
   BROKEN    → repair or remove the dead .md link at the shown file:line.
+  DISCONNECTED → give the doc a frontmatter part-of/see-also/depends-on edge to a
+                related doc (a covers→code edge does not count); or `--skip disconnected`.
 ```
 
 ## The four modes
