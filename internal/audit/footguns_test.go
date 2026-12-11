@@ -7,6 +7,15 @@ func decls(t *testing.T, content string) []declFinding {
 	return scanDeclarations(content)
 }
 
+// An example declaration inside a fenced block is not one, and the line numbers
+// of real ones after the fence stay 1-based.
+func TestDeclInsideFenceIsNotFinding(t *testing.T) {
+	got := decls(t, "```\n- **Footgun:** an example.\n```\n- **Footgun:** a real one.\n")
+	if len(got) != 1 || got[0].Line != 4 {
+		t.Fatalf("want one finding at line 4, got %+v", got)
+	}
+}
+
 func TestDeclBareBulletIsFinding(t *testing.T) {
 	got := decls(t, "- **Footgun:** don't touch the cache directly.\n")
 	if len(got) != 1 || got[0].Line != 1 {

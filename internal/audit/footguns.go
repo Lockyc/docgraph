@@ -41,7 +41,7 @@ func isFootgunDeclaration(line string) bool {
 // (see isFootgunDeclaration) and never flag.
 func scanDeclarations(content string) []declFinding {
 	var out []declFinding
-	for ln, line := range strings.Split(content, "\n") {
+	for ln, line := range proseLines(content) {
 		if isFootgunDeclaration(line) {
 			out = append(out, declFinding{Line: ln + 1, Text: strings.TrimSpace(line)})
 		}

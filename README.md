@@ -132,8 +132,6 @@ Optional, machine-local usage logging (one JSON line per run): [docs/logging.md]
   `--skip anchors`.
 - Broken-link and anchor detection skip fenced and inline code, so example paths aren't
   treated as links; orphan reachability does read inline-code path mentions.
-- `footgun-drift` has no code-fence awareness: an example `Footgun:` line inside a fenced block
-  reads as a real declaration.
 - `leaks` scans the working tree, never git history; use a history scanner such as gitleaks,
   and `docgraph leaks-rules` to scrub a known leak.
 
