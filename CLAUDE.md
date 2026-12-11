@@ -544,6 +544,7 @@ docs/" with zero config.
   self-reports — never restate the version elsewhere. Consumers `go install …@latest`, so
   a release moves everyone's pinned tool: keep `main` releasable and bump major for a
   breaking CLI change, minor for a new feature, patch for a fix.
+- **Read `docs/release-queue.md` first** and run every entry the release makes due.
 - **Cut a release** from `dev` with `VERSION` bumped + committed: `just release` runs
   `gate`, fast-forwards `main`, tags `v<VERSION>`, and publishes the GitHub release.
   **Notes are hand-written and required** — put them in `RELEASE_NOTES.md` (gitignored,
