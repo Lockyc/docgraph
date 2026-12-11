@@ -107,6 +107,7 @@ docgraph covers <path>              # read-only: docs that cover <path>
 docgraph index                      # read-only: generated markdown index
 docgraph stale                      # read-only: docs past their freshness threshold
 docgraph graph [--json]             # read-only: both doc graphs (markdown or JSON)
+docgraph reflow [--check] [files]   # one line per paragraph, list item and quote
 docgraph version                    # print version (also --version, -v)
 ```
 

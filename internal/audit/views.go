@@ -27,6 +27,27 @@ func RepoDocs(repoRoot string, ignores []string) (map[string]*Doc, error) {
 	return docs, nil
 }
 
+// TrackedDocs returns every tracked Markdown doc outside the ignore layers,
+// repo-relative and sorted, frontmatter or not.
+func TrackedDocs(repoRoot string, ignores []string) ([]string, error) {
+	tracked, err := trackedMD(repoRoot)
+	if err != nil {
+		return nil, err
+	}
+	globs, err := loadIgnores(repoRoot, ignores)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range tracked {
+		if !matchesIgnore(f, globs) {
+			out = append(out, f)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // CoversOf returns the docs (sorted, repo-relative) that declare a `covers` edge
 // resolving to target, or to a directory that contains target. target is
 // normalized repo-root-relative; a doc covering a directory covers every path

@@ -64,6 +64,8 @@ func main() {
 			os.Exit(runStale(args[1:], os.Stdout, os.Stderr))
 		case "graph":
 			os.Exit(runGraph(args[1:], os.Stdout, os.Stderr))
+		case "reflow":
+			os.Exit(runReflow(args[1:], os.Stdout, os.Stderr))
 		case "version", "--version", "-v":
 			fmt.Println("docgraph " + version)
 			os.Exit(0)
@@ -378,6 +380,76 @@ func maybeLog(configFlag, cmd, root string, exit int, rep audit.Report, leaks []
 	}
 	rec := audit.BuildRecord(cmd, root, version, exit, rep, leaks, sel, level, time.Now())
 	_ = audit.LogRun(logPath, rec) // best-effort: a gate never fails because the log is unwritable.
+}
+
+// runReflow rewrites hard-wrapped Markdown prose to one line per paragraph, list
+// item and quote (audit.Reflow), in the named files or, with none, every tracked
+// doc outside the ignores. --check writes nothing, lists what would change and
+// exits 1 when anything would. A file whose words a reflow would change is
+// refused, named on stderr, and left as it is (exit 2).
+func runReflow(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("docgraph reflow", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	check := fs.Bool("check", false, "list the files a reflow would change, write nothing, exit 1 if any")
+	var ignores multiFlag
+	fs.Var(&ignores, "ignore", "glob to exclude (repeatable)")
+	files, perr := parseArgs(fs, args)
+	if perr != nil {
+		return flagExit(perr)
+	}
+	root, err := audit.GitRoot(".")
+	if err != nil {
+		return notARepo(stderr, ".", err)
+	}
+	if len(files) == 0 {
+		docs, err := audit.TrackedDocs(root, ignores)
+		if err != nil {
+			fmt.Fprintf(stderr, "docgraph: %v\n", err)
+			return 2
+		}
+		for _, f := range docs {
+			if strings.HasSuffix(f, ".md") {
+				files = append(files, filepath.Join(root, f))
+			}
+		}
+	}
+	for i, f := range files {
+		if abs, err := filepath.Abs(f); err == nil {
+			files[i] = abs
+		}
+	}
+	exit, changed := 0, 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			fmt.Fprintf(stderr, "docgraph: %v\n", err)
+			exit = 2
+			continue
+		}
+		got, err := audit.Reflow(string(b))
+		if err != nil {
+			fmt.Fprintf(stderr, "docgraph: %s: %v\n", f, err)
+			exit = 2
+			continue
+		}
+		if got == string(b) {
+			continue
+		}
+		changed++
+		rel, _ := filepath.Rel(root, f)
+		fmt.Fprintln(stdout, rel)
+		if !*check {
+			if err := os.WriteFile(f, []byte(got), 0o644); err != nil {
+				fmt.Fprintf(stderr, "docgraph: %v\n", err)
+				exit = 2
+			}
+		}
+	}
+	logCmd("reflow", root, exit, map[string]int{"changed": changed}, nil, stderr)
+	if exit == 0 && *check && changed > 0 {
+		return 1
+	}
+	return exit
 }
 
 // logCmd appends a CmdRecord for a push rider or a view, best-effort like maybeLog.
